@@ -49,6 +49,21 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun check_site_returns_available_for_http_error_when_server_responds() = runTest {
+        val engine = object : SiteProbeEngine {
+            override suspend fun probe(targetUrl: String, timeoutSec: Int): ProbeResponse {
+                return ProbeResponse(code = 403)
+            }
+        }
+
+        val result = checkSite("https://example.com", engine = engine)
+
+        assertEquals(CheckStatus.AVAILABLE, result.status)
+        assertEquals(403, result.httpCode)
+        assertTrue(result.detail?.contains("403") == true)
+    }
+
+    @Test
     fun check_site_returns_timeout_for_socket_timeout_exception() = runTest {
         val engine = object : SiteProbeEngine {
             override suspend fun probe(targetUrl: String, timeoutSec: Int): ProbeResponse {

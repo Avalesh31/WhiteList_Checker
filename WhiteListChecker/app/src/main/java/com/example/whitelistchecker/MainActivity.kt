@@ -1,5 +1,6 @@
 package com.example.whitelistchecker
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,9 +13,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,9 +34,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -34,6 +50,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.whitelistchecker.ui.theme.WhiteListCheckerTheme
+import kotlinx.coroutines.launch
 
 object AppRoutes {
     const val HOME = "home"
@@ -59,14 +76,26 @@ fun WhiteListCheckerApp() {
     val navController = rememberNavController()
     val navItems = listOf(
         AppRoutes.HOME to "Home",
-        AppRoutes.SETTINGS to "Settings",
         AppRoutes.CHECK_ANY to "Check Any"
     )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(title = { Text("WhiteList Checker") })
+            TopAppBar(
+                title = { Text("WhiteList Checker") },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            navController.navigate(AppRoutes.SETTINGS) {
+                                launchSingleTop = true
+                            }
+                        }
+                    ) {
+                        Text("⚙", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            )
         },
         bottomBar = {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -74,7 +103,8 @@ fun WhiteListCheckerApp() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 navItems.forEach { item ->
@@ -111,18 +141,157 @@ fun WhiteListCheckerApp() {
 
 @Composable
 fun HomeScreen() {
-    Column(
+    val scope = rememberCoroutineScope()
+    var isRunning by rememberSaveable { mutableStateOf(false) }
+    var verdictHeadline by rememberSaveable { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf<List<SiteCheckUi>>(emptyList()) }
+    var expandedWhite by rememberSaveable { mutableStateOf(false) }
+    var expandedOutside by rememberSaveable { mutableStateOf(false) }
+
+    val whiteDetails = details.filter { it.group == GROUP_WHITE }
+    val outsideDetails = details.filter { it.group == GROUP_BLACK }
+
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Home", style = MaterialTheme.typography.headlineSmall)
-        Text("PR-1 skeleton: быстрый доступ к основным сценариям.")
-        Button(onClick = { }) { Text("Экспресс-проверка") }
-        Button(onClick = { }) { Text("Проверка по настройкам") }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Последний тест: пока нет данных.")
+        item {
+            Text("Home", style = MaterialTheme.typography.headlineSmall)
+        }
+        item {
+            Button(
+                onClick = {
+                    scope.launch {
+                        isRunning = true
+                        verdictHeadline = null
+                        details = emptyList()
+                        expandedWhite = false
+                        expandedOutside = false
+                        val summary = runExpressCheck()
+                        details = summary.details
+                        val verdict = calculateVerdict(
+                            VerdictInput(
+                                whiteAvailablePercent = summary.whiteAvailablePercent,
+                                blackBlockedPercent = summary.outsideBlockedPercent,
+                                keyWhiteAvailable = summary.keyWhiteAvailable,
+                                keyWhiteTotal = summary.keyWhiteTotal
+                            )
+                        )
+                        verdictHeadline = when (verdict.verdict) {
+                            VerdictColor.GREEN -> "Ограничения есть"
+                            VerdictColor.YELLOW -> "Ограничения частичные/нестабильные"
+                            VerdictColor.RED -> "Ограничений интернета нет"
+                        }
+                        isRunning = false
+                    }
+                },
+                enabled = !isRunning,
+                modifier = Modifier.width(280.dp)
+            ) {
+                Text(if (isRunning) "Проверяем…" else "Экспресс-проверка")
+            }
+        }
+        item {
+            Button(onClick = { }, modifier = Modifier.width(280.dp)) { Text("Расширенная проверка") }
+        }
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        if (isRunning) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (verdictHeadline == null && !isRunning) {
+                        Text(
+                            "Запустите проверку.",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    } else if (isRunning) {
+                        Text("Проверка…", style = MaterialTheme.typography.titleMedium)
+                    } else {
+                        Text(
+                            verdictHeadline!!,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+        if (details.isNotEmpty()) {
+            item {
+                OutlinedButton(
+                    onClick = { expandedWhite = !expandedWhite },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${if (expandedWhite) "▼" else "▶"}  Белый список — подробнее (${whiteDetails.size})",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+            }
+            if (expandedWhite) {
+                items(whiteDetails, key = { it.targetKey }) { row ->
+                    ExpressResultRow(row)
+                }
+            }
+            item { HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp)) }
+            item {
+                OutlinedButton(
+                    onClick = { expandedOutside = !expandedOutside },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${if (expandedOutside) "▼" else "▶"}  Вне белого списка — подробнее (${outsideDetails.size})",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+            }
+            if (expandedOutside) {
+                items(outsideDetails, key = { it.targetKey }) { row ->
+                    ExpressResultRow(row)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressResultRow(item: SiteCheckUi) {
+    val okColor = MaterialTheme.colorScheme.primary
+    val badColor = MaterialTheme.colorScheme.error
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = item.hostLabel,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = if (item.passed) "✓" else "✗",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (item.passed) okColor else badColor
+        )
     }
 }
 
@@ -159,10 +328,14 @@ fun SettingsScreen() {
 @Composable
 fun CheckAnySiteOrIpScreen() {
     var target by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var resultText by rememberSaveable { mutableStateOf("") }
+    var running by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -173,11 +346,117 @@ fun CheckAnySiteOrIpScreen() {
             label = { Text("Введите сайт или IP") },
             modifier = Modifier.fillMaxWidth()
         )
-        Button(onClick = { }) {
-            Text("Проверить")
+        Button(
+            onClick = {
+                scope.launch {
+                    running = true
+                    resultText = "Проверяем…"
+                    val result = checkSite(target)
+                    val mark = if (result.status == CheckStatus.AVAILABLE) "✓" else "✗"
+                    resultText = "${hostFromUrl(result.target)}  $mark"
+                    running = false
+                }
+            },
+            enabled = target.isNotBlank() && !running
+        ) {
+            Text(if (running) "Проверяем…" else "Проверить")
         }
-        Text("Результат (заглушка): статус, время и код ответа появятся здесь.")
+        if (resultText.isNotBlank()) {
+            Text(resultText, style = MaterialTheme.typography.bodyLarge)
+        }
     }
+}
+
+private const val GROUP_WHITE = "WHITE"
+private const val GROUP_BLACK = "BLACK"
+
+private data class ExpressSummary(
+    val whiteAvailable: Int,
+    val whiteTotal: Int,
+    val outsideAvailable: Int,
+    val outsideTotal: Int,
+    val keyWhiteAvailable: Int,
+    val keyWhiteTotal: Int,
+    val whiteAvailablePercent: Int,
+    val outsideBlockedPercent: Int,
+    val details: List<SiteCheckUi>
+)
+
+private data class SiteCheckUi(
+    val group: String,
+    /** Уникальный ключ для LazyColumn */
+    val targetKey: String,
+    val hostLabel: String,
+    val status: CheckStatus,
+    val passed: Boolean
+)
+
+private fun hostFromUrl(urlOrRaw: String): String {
+    return try {
+        val normalized = if (urlOrRaw.startsWith("http://") || urlOrRaw.startsWith("https://")) {
+            urlOrRaw
+        } else {
+            "https://$urlOrRaw"
+        }
+        Uri.parse(normalized).host ?: urlOrRaw
+    } catch (_: Exception) {
+        urlOrRaw
+    }
+}
+
+private suspend fun runExpressCheck(): ExpressSummary {
+    val whiteResults = SiteLists.expressWhite.map { checkSite(it) }
+    val blackResults = SiteLists.expressBlack.map { checkSite(it) }
+    val detailRows = buildList {
+        whiteResults.forEach { result ->
+            add(
+                SiteCheckUi(
+                    group = GROUP_WHITE,
+                    targetKey = "${GROUP_WHITE}_${result.target}",
+                    hostLabel = hostFromUrl(result.target),
+                    status = result.status,
+                    passed = result.status == CheckStatus.AVAILABLE
+                )
+            )
+        }
+        blackResults.forEach { result ->
+            add(
+                SiteCheckUi(
+                    group = GROUP_BLACK,
+                    targetKey = "${GROUP_BLACK}_${result.target}",
+                    hostLabel = hostFromUrl(result.target),
+                    status = result.status,
+                    passed = result.status == CheckStatus.AVAILABLE
+                )
+            )
+        }
+    }
+    val whiteAvailableCount = whiteResults.count { it.status == CheckStatus.AVAILABLE }
+    val outsideAvailableCount = blackResults.count { it.status == CheckStatus.AVAILABLE }
+    val outsideBlockedCount = blackResults.count { it.status != CheckStatus.AVAILABLE }
+    val keyWhiteSubset = whiteResults.take(7)
+    val keyWhiteAvailable = keyWhiteSubset.count { it.status == CheckStatus.AVAILABLE }
+    val whitePercent = if (whiteResults.isNotEmpty()) {
+        (whiteAvailableCount * 100) / whiteResults.size
+    } else {
+        0
+    }
+    val outsideBlockedPercent = if (blackResults.isNotEmpty()) {
+        (outsideBlockedCount * 100) / blackResults.size
+    } else {
+        0
+    }
+    return ExpressSummary(
+        whiteAvailable = whiteAvailableCount,
+        whiteTotal = whiteResults.size,
+        outsideAvailable = outsideAvailableCount,
+        outsideTotal = blackResults.size,
+        keyWhiteAvailable = keyWhiteAvailable,
+        keyWhiteTotal = keyWhiteSubset.size,
+        whiteAvailablePercent = whitePercent,
+        outsideBlockedPercent = outsideBlockedPercent,
+        details = detailRows
+    )
 }
 
 @Preview(showBackground = true)
