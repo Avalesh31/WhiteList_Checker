@@ -5,47 +5,32 @@
 
 ## Что сделано
 - Подготовлена и расширена спека в корневом `README.md` под шаблон `ai-playbook/03-spec-template.md`.
-- Добавлены артефакты плэйбука:
-  - `AGENTS.md`
-  - `PLANS.md`
-  - `evals/acceptance.md`
-- Настроена Android-среда разработки:
-  - установлен JDK 17
-  - установлен Android SDK (cmdline-tools, platform-tools, build-tools)
-  - установлен Android Studio
-- Создан Android-проект `WhiteListChecker` (Kotlin + Compose + Material 3, min SDK 26).
-- Проект перенесен в репозиторий: `MobileProjects/WhiteListChecker`.
-- Исправлена конфигурация SDK в `app/build.gradle.kts` (стабильный `compileSdk = 36`).
-- Выполнен PR-1 (скелет UI):
-  - добавлена навигация между 3 экранами-заготовками: `Home`, `Settings`, `CheckAnySiteOrIp`
-  - добавлен базовый каркас темы/типографики под крупные шрифты
-  - добавлен unit-test skeleton
-  - подтвержден manual smoke test на эмуляторе (экраны открываются, навигация работает)
-- Выполнен PR-2 (базовая логика проверки сайта):
-  - добавлена модель результата `CheckResult` и статусы `AVAILABLE / BLOCKED / TIMEOUT`
-  - реализована функция `checkSite(urlOrIp, timeoutSec)` c OkHttp-движком
-  - добавлены unit-тесты без реальной сети (fake probe engine) на 2xx/302/timeout/ioexception
-- Созданы и запушены ветки:
-  - `pr-1-navigation-skeleton`
-  - `pr-2-checksite-core`
-- Базовые проверки успешно выполнялись в текущей итерации:
-  - `./gradlew :app:compileDebugKotlin`
-  - `./gradlew test`
-  - `./gradlew lintDebug` (для UI-изменений)
+- Добавлены артефакты плэйбука: `AGENTS.md`, `PLANS.md`, `evals/acceptance.md`.
+- Настроена Android-среда: JDK 17, Android SDK, Android Studio.
+- Android-проект `WhiteListChecker/` (Kotlin, Compose, Material 3, min SDK 26), `compileSdk = 36`.
+- **PR-1 (скелет UI):** навигация `Home` / `Settings` / `CheckAnySiteOrIp`, тема/типографика, unit-test skeleton, smoke на эмуляторе. Ветка: `pr-1-navigation-skeleton`.
+- **PR-2 (`checkSite`):** `CheckResult`, `CheckStatus`, OkHttp + таймауты, unit-тесты с fake engine. Ветка: `pr-2-checksite-core`.
+- **PR-3 (verdict):** `VerdictCalculator` + unit-тесты на пороги из спеки (`VerdictCalculatorTest.kt`).
+- **Экспресс и UI (отдельная ветка):** `feature/home-express-ui-verdict` — реальные списки `SiteLists.kt`, `INTERNET` в манифесте, улучшенный `checkSite` (User-Agent, любой HTTP-ответ как «соединение установлено»), Home: экспресс-проверка, вердикт по порогам спеки, раскрывающиеся списки, «вне белого списка» вместо «чёрный» в UI, шестерёнка → Settings, упрощённый текст для пользователя.
+- Проверки: `./gradlew :app:compileDebugKotlin`, `./gradlew test`, при UI — `./gradlew lintDebug`.
+
+## Git / PR
+- Рабочий процесс: **каждый PR → своя ветка**, затем **merge в `main`** когда готово (последовательно или по одному PR).
+- Актуальная фича-ветка с последними изменениями: `feature/home-express-ui-verdict` (запушена в `origin`).
+- CI в GitHub пока не настроен.
 
 ## Текущее состояние
-- Dev setup базово готов к разработке.
-- PR-1 и PR-2 реализованы на уровне baseline.
-- Приложение запускается на эмуляторе; базовая навигация и экраны работают.
-- CI в GitHub пока не настраивался (осознанно отложено на более поздний этап).
+- Базовая функциональность экспресса и вердикта на месте; UI доведён до понятного для пользователя вида.
+- **PR-5 (история + экспорт):** реализован через file-based storage (`TestHistoryStorage.kt`) вместо Room (KSP/kapt не подошли). Сохранение после экспресс-проверки, экспорт последнего отчёта JSON через share intent.
+- Следующий шаг по плану — PR-6 (обновление списков, WorkManager) или PR-7 (оператор, edge cases).
 
 ## Что дальше (next actions)
-1) Перейти к PR-3: расчет итогового verdict (Green/Yellow/Red) по порогам из `README.md`.
-2) Добавить unit-тесты на пороговые значения (65/88/84/85 и правило ключевых экспресс-white).
-3) Обновить `evals/acceptance.md` пунктами приемки под PR-3.
-4) После стабилизации логики — вернуться к вопросу настройки CI (GitHub Actions).
+1) Смержить ветки в `main` по мере готовности.
+2) PR-6 по `PLANS.md`: WorkManager + кеширование JSON списков, автообновление.
+3) При необходимости обновить `evals/acceptance.md` под текущий smoke.
+4) Опционально: CI (GitHub Actions) — Gradle `compile` + `test`.
 
-## Открытые вопросы (нужны ответы перед тем как писать код)
-- Подтвердить целевой контракт для PR-3: отдельный `VerdictCalculator` с чистыми входами (проценты + ключевые сайты), чтобы легко тестировать.
-- Уточнить желаемое поведение для raw IP без схемы в `checkSite` (оставляем авто-нормализацию в `https://` или добавляем fallback на `http://`).
-
+## Открытые вопросы
+- `checkSite` для raw IP: оставить только `https://` или добавить fallback `http://` (см. edge cases в `README.md`).
+- Источник «живых» списков сайтов (JSON + кеш) — когда подключать по плану PR-6.
+- **Экспорт JSON:** нужен ли пользователю? Оставить, упростить (только «Поделиться») или убрать — пока не решено.
