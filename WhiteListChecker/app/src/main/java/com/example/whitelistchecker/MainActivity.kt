@@ -1,7 +1,9 @@
 package com.example.whitelistchecker
 
-import android.net.Uri
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
@@ -49,8 +52,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.whitelistchecker.data.ListsCache
+import com.example.whitelistchecker.data.TestHistoryStorage
 import com.example.whitelistchecker.ui.theme.WhiteListCheckerTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 object AppRoutes {
     const val HOME = "home"
@@ -64,7 +73,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             WhiteListCheckerTheme {
-                WhiteListCheckerApp()
+                MainNavApp()
             }
         }
     }
@@ -72,7 +81,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun WhiteListCheckerApp() {
+fun MainNavApp() {
     val navController = rememberNavController()
     val navItems = listOf(
         AppRoutes.HOME to "Home",
@@ -111,12 +120,16 @@ fun WhiteListCheckerApp() {
                     val selected = currentDestination?.hierarchy?.any { it.route == item.first } == true
                     Button(
                         onClick = {
-                            navController.navigate(item.first) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                            if (currentDestination?.route == AppRoutes.SETTINGS) {
+                                navController.popBackStack()
+                            } else {
+                                navController.navigate(item.first) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -141,6 +154,7 @@ fun WhiteListCheckerApp() {
 
 @Composable
 fun HomeScreen() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isRunning by rememberSaveable { mutableStateOf(false) }
     var progressText by rememberSaveable { mutableStateOf("") }
@@ -172,7 +186,7 @@ fun HomeScreen() {
                         details = emptyList()
                         expandedWhite = false
                         expandedOutside = false
-                        val summary = runExpressCheck { checked, total ->
+                        val summary = runExpressCheck(context) { checked, total ->
                             progressText = "Проверено $checked из $total"
                         }
                         details = summary.details
@@ -189,6 +203,14 @@ fun HomeScreen() {
                             VerdictColor.YELLOW -> "Ограничения частичные/нестабильные"
                             VerdictColor.RED -> "Ограничений интернета нет"
                         }
+                        val jsonResult = buildExportJson(summary, verdictHeadline!!)
+                        TestHistoryStorage.save(
+                            context,
+                            timestamp = System.currentTimeMillis(),
+                            operator = "Авто",
+                            verdict = verdictHeadline!!,
+                            jsonResult = jsonResult
+                        )
                         isRunning = false
                     }
                 },
@@ -241,6 +263,24 @@ fun HomeScreen() {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val last = TestHistoryStorage.getLast(context)
+                                    if (last != null) {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, last.jsonResult)
+                                            putExtra(Intent.EXTRA_SUBJECT, "WhiteList Checker — ${last.verdict}")
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, "Экспорт отчёта"))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Экспорт отчёта (JSON)")
+                        }
                     }
                 }
             }
@@ -311,6 +351,7 @@ private fun ExpressResultRow(item: SiteCheckUi) {
 
 @Composable
 fun SettingsScreen() {
+    val context = LocalContext.current
     var customTargets by rememberSaveable { mutableStateOf("") }
     var selectedOperator by rememberSaveable { mutableStateOf("Автоопределение") }
 
@@ -336,6 +377,29 @@ fun SettingsScreen() {
             modifier = Modifier.fillMaxWidth()
         )
         Text("Переключатели: автообновление списков, предупреждение Wi-Fi/VPN")
+        var updateStatus by rememberSaveable { mutableStateOf("") }
+        var updating by rememberSaveable { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    updating = true
+                    updateStatus = ""
+                    val ok = withContext(Dispatchers.IO) {
+                        ListsCache.fetchAndSave(context)
+                    }
+                    updateStatus = if (ok) "Списки обновлены" else "Не удалось (сеть или кеш)"
+                    updating = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !updating
+        ) {
+            Text(if (updating) "Обновляем…" else "Обновить списки сейчас")
+        }
+        if (updateStatus.isNotBlank()) {
+            Text(updateStatus, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -405,6 +469,27 @@ private data class SiteCheckUi(
     val passed: Boolean
 )
 
+private fun buildExportJson(summary: ExpressSummary, verdict: String): String {
+    val detailsArr = JSONArray()
+    summary.details.forEach { d ->
+        detailsArr.put(JSONObject().apply {
+            put("group", d.group)
+            put("host", d.hostLabel)
+            put("passed", d.passed)
+        })
+    }
+    return JSONObject().apply {
+        put("timestamp", System.currentTimeMillis())
+        put("operator", "Авто")
+        put("verdict", verdict)
+        put("whiteAvailable", summary.whiteAvailable)
+        put("whiteTotal", summary.whiteTotal)
+        put("outsideAvailable", summary.outsideAvailable)
+        put("outsideTotal", summary.outsideTotal)
+        put("details", detailsArr)
+    }.toString(2)
+}
+
 private fun hostFromUrl(urlOrRaw: String): String {
     return try {
         val normalized = if (urlOrRaw.startsWith("http://") || urlOrRaw.startsWith("https://")) {
@@ -412,22 +497,27 @@ private fun hostFromUrl(urlOrRaw: String): String {
         } else {
             "https://$urlOrRaw"
         }
-        Uri.parse(normalized).host ?: urlOrRaw
+        normalized.toUri().host ?: urlOrRaw
     } catch (_: Exception) {
         urlOrRaw
     }
 }
 
-private suspend fun runExpressCheck(onProgress: ((checked: Int, total: Int) -> Unit)? = null): ExpressSummary {
-    val total = SiteLists.expressWhite.size + SiteLists.expressBlack.size
+private suspend fun runExpressCheck(
+    context: Context,
+    onProgress: ((checked: Int, total: Int) -> Unit)? = null
+): ExpressSummary {
+    val expressWhite = ListsCache.getExpressWhite(context)
+    val expressBlack = ListsCache.getExpressBlack(context)
+    val total = expressWhite.size + expressBlack.size
     var checked = 0
-    val whiteResults = SiteLists.expressWhite.map { url ->
+    val whiteResults = expressWhite.map { url ->
         val r = checkSite(url)
         checked++
         onProgress?.invoke(checked, total)
         r
     }
-    val blackResults = SiteLists.expressBlack.map { url ->
+    val blackResults = expressBlack.map { url ->
         val r = checkSite(url)
         checked++
         onProgress?.invoke(checked, total)
@@ -489,6 +579,6 @@ private suspend fun runExpressCheck(onProgress: ((checked: Int, total: Int) -> U
 @Composable
 fun AppPreview() {
     WhiteListCheckerTheme {
-        WhiteListCheckerApp()
+        MainNavApp()
     }
 }
