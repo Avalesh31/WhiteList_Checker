@@ -2,8 +2,19 @@
 
 ## Статус сейчас
 - Версия спеки: `3.0` (см. `README.md`)
-- Android dev setup: отсутствует полностью (стартуем “с нуля”)
-- Цель ближайшего PR: подготовить проект и запустить первый “кирпичик” с проверяемыми критериями
+- Android dev setup: базово готов (Android Studio + JDK + SDK + Gradle compile OK)
+- Android проект создан: `WhiteListChecker/` (Kotlin, Compose, Material 3, min SDK 26)
+- Цель ближайшего PR: выполнить PR-1 (навигация и 3 экрана-заготовки + каркас темы + test skeleton)
+
+## Ближайшие шаги (оперативно)
+1) Обновить UI-шаблон `MainActivity` под структуру PR-1.
+2) Добавить навигацию и 3 экрана:
+   - `Home`
+   - `Settings`
+   - `CheckAnySiteOrIp`
+3) Добавить базовый UI-каркас под тёмную тему и крупные шрифты.
+4) Добавить unit-test skeleton.
+5) Проверить `./gradlew :app:compileDebugKotlin` и `./gradlew test`.
 
 ## Эпики (в больших PR делим на маленькие)
 1) Базовая архитектура (Compose + навигация, модель данных, слой сети, расчет verdict)

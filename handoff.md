@@ -8,16 +8,31 @@
 - Добавлены артефакты плэйбука:
   - `AGENTS.md`
   - `PLANS.md`
-  - `evals/acceptance.md` (будет создан далее)
+  - `evals/acceptance.md`
+- Настроена Android-среда разработки:
+  - установлен JDK 17
+  - установлен Android SDK (cmdline-tools, platform-tools, build-tools)
+  - установлен Android Studio
+- Создан Android-проект `WhiteListChecker` (Kotlin + Compose + Material 3, min SDK 26).
+- Проект перенесен в репозиторий: `MobileProjects/WhiteListChecker`.
+- Исправлена конфигурация SDK в `app/build.gradle.kts` (стабильный `compileSdk = 36`).
+- Проверка `./gradlew :app:compileDebugKotlin` проходит успешно.
 
 ## Текущее состояние
-- Android dev setup не готов полностью; первый шаг — scaffolding Android проекта.
-- Следующий документальный шаг: закрепить acceptance критерии и план проверки в `evals/acceptance.md`.
+- Dev setup базово готов к разработке.
+- Обновлены `PLANS.md` и `AGENTS.md` под фактический статус.
+- Текущая рабочая цель: начать реализацию PR-1 (скелет приложения с навигацией и 3 экранами).
 
 ## Что дальше (next actions)
-1) Заполнить `evals/acceptance.md`.
-2) Первый PR: создать Android/Compose скелет (PR-1 из `PLANS.md`).
-3) Дальше двигаться по очереди PR-2…PR-8.
+1) Реализовать PR-1:
+   - навигация
+   - экраны-заготовки `Home`, `Settings`, `CheckAnySiteOrIp`
+   - каркас темы (тёмная тема/крупные шрифты)
+   - unit-test skeleton
+2) Проверки для PR-1:
+   - `./gradlew :app:compileDebugKotlin`
+   - `./gradlew test`
+3) После PR-1 перейти к PR-2 (`checkSite()` + модели результатов + unit tests).
 
 ## Открытые вопросы (нужны ответы перед тем как писать код)
 - Какой конкретно вариант списка тестов будет источником “актуального состояния” (будем использовать кеш + обновление с GitHub raw JSON)?
