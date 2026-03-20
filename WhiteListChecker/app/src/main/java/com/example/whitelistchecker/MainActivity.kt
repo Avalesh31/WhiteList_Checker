@@ -143,6 +143,7 @@ fun WhiteListCheckerApp() {
 fun HomeScreen() {
     val scope = rememberCoroutineScope()
     var isRunning by rememberSaveable { mutableStateOf(false) }
+    var progressText by rememberSaveable { mutableStateOf("") }
     var verdictHeadline by rememberSaveable { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<List<SiteCheckUi>>(emptyList()) }
     var expandedWhite by rememberSaveable { mutableStateOf(false) }
@@ -167,10 +168,13 @@ fun HomeScreen() {
                     scope.launch {
                         isRunning = true
                         verdictHeadline = null
+                        progressText = ""
                         details = emptyList()
                         expandedWhite = false
                         expandedOutside = false
-                        val summary = runExpressCheck()
+                        val summary = runExpressCheck { checked, total ->
+                            progressText = "Проверено $checked из $total"
+                        }
                         details = summary.details
                         val verdict = calculateVerdict(
                             VerdictInput(
@@ -204,6 +208,11 @@ fun HomeScreen() {
             item {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
+            if (progressText.isNotBlank()) {
+                item {
+                    Text(progressText, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
         item {
             Card(
@@ -226,6 +235,11 @@ fun HomeScreen() {
                             verdictHeadline!!,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Вердикт ориентировочный. Точная картина зависит от региона, оператора, времени суток и настроек DPI оператора.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -404,9 +418,21 @@ private fun hostFromUrl(urlOrRaw: String): String {
     }
 }
 
-private suspend fun runExpressCheck(): ExpressSummary {
-    val whiteResults = SiteLists.expressWhite.map { checkSite(it) }
-    val blackResults = SiteLists.expressBlack.map { checkSite(it) }
+private suspend fun runExpressCheck(onProgress: ((checked: Int, total: Int) -> Unit)? = null): ExpressSummary {
+    val total = SiteLists.expressWhite.size + SiteLists.expressBlack.size
+    var checked = 0
+    val whiteResults = SiteLists.expressWhite.map { url ->
+        val r = checkSite(url)
+        checked++
+        onProgress?.invoke(checked, total)
+        r
+    }
+    val blackResults = SiteLists.expressBlack.map { url ->
+        val r = checkSite(url)
+        checked++
+        onProgress?.invoke(checked, total)
+        r
+    }
     val detailRows = buildList {
         whiteResults.forEach { result ->
             add(
