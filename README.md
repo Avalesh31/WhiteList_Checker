@@ -1,43 +1,42 @@
 # WhiteList Checker
 
-WhiteList Checker is an AI-based, AI-assisted Android project for checking whether mobile internet access behaves like a whitelist-only connection.
+`WhiteList Checker` — Android-приложение для быстрой проверки того, ведёт ли себя мобильный интернет как соединение с whitelist-only доступом.
 
-The app is aimed at quick field testing on Android devices: it checks a curated whitelist, a blacklist of expected blocked sites, and individual user-provided targets, then shows a simple verdict with details.
+Проект `AI-based / AI-assisted`: он создаётся и развивается с использованием AI-инструментов, но само приложение не зависит от облачного AI для основной работы.
 
-Important note: the app itself does not require cloud AI to run. "AI-based" here refers to the project workflow and implementation process.
+## Текущее состояние
 
-## Current Status
+Репозиторий находится в стадии подготовки к `v0.9-beta`.
 
-The repository is currently in `v0.9-beta` preparation.
+На текущий момент в проекте уже есть:
 
-Implemented in the current local state:
+- экспресс-проверка по короткому набору сайтов
+- проверка по настройкам с расширенными списками
+- live progress и дисклеймер под вердиктом
+- группировка результатов по категориям
+- проверка любого сайта или IP
+- локальное хранение истории тестов
+- bundled-списки сайтов с fallback через assets
+- обновление списков через cache и WorkManager
+- логика определения оператора
+- предупреждение о Wi-Fi / VPN
 
-- Express check for a small high-signal set of sites
-- Settings-based extended/full checks
-- Live progress and verdict disclaimer
-- Result grouping by site categories
-- Manual check for any site or IP
-- Local test history storage
-- Bundled site lists with cache and remote refresh support
-- Periodic list updates via WorkManager
-- Operator detection and Wi-Fi/VPN warning logic
+В работе остаются:
 
-Still in progress:
+- доведение части настроек и UX до более цельного состояния
+- зачистка хвостов перед публичной beta-версией
 
-- final polish for settings persistence and some UX details
-- backlog cleanup before public beta
+## Что делает приложение
 
-## What The App Does
+Приложение помогает быстро ответить на вопросы:
 
-WhiteList Checker helps answer questions like:
+- Активен ли whitelist на текущем мобильном соединении?
+- Блокируются ли сайты, которые не должны быть доступны?
+- Есть ли отличия по оператору или сетевым условиям?
 
-- Is the whitelist currently active on this mobile connection?
-- Are expected non-whitelisted sites actually blocked?
-- Does behavior differ by operator or network conditions?
+По результатам проверки приложение считает простой итоговый вердикт `green / yellow / red` на основе доступности белого списка и процента блокировки сайтов вне whitelist.
 
-The app computes a simple green/yellow/red verdict based on whitelist availability and blacklist blocking ratios.
-
-## Tech Stack
+## Стек
 
 - Kotlin
 - Jetpack Compose
@@ -45,25 +44,25 @@ The app computes a simple green/yellow/red verdict based on whitelist availabili
 - Coroutines
 - OkHttp
 - WorkManager
-- Android min SDK 26
+- min SDK 26
 
-## Project Structure
+## Структура репозитория
 
-- `WhiteListChecker/` - Android app and Gradle project
-- `lists/site_lists.json` - source lists used during build
-- `PLANS.md` / `handoff.md` - local project tracking docs
+- `WhiteListChecker/` — Android-проект и Gradle-конфигурация
+- `lists/site_lists.json` — исходные списки сайтов для сборки
+- `PLANS.md` и `handoff.md` — локальные рабочие документы по проекту
 
-During build, `lists/site_lists.json` is copied into app assets so the app can work with bundled lists even without a network refresh.
+Во время сборки `lists/site_lists.json` копируется в assets приложения, чтобы приложение могло работать с bundled-списками даже без сетевого обновления.
 
-## Local Development
+## Локальная разработка
 
-Run commands from:
+Основные команды нужно запускать из директории:
 
 ```powershell
 cd WhiteListChecker
 ```
 
-Recommended checks:
+Базовые проверки:
 
 ```powershell
 ./gradlew :app:compileDebugKotlin
@@ -71,12 +70,12 @@ Recommended checks:
 ./gradlew lintDebug
 ```
 
-## Privacy
+## Приватность
 
-The app is designed to work locally on-device. It does not depend on a cloud backend for its main functionality.
+Приложение рассчитано на локальную работу на устройстве и не требует backend-сервиса для основной функциональности.
 
-## Repository Notes
+## Что публикуется в репозитории
 
-This public repository is intended to contain the Android project and only the files needed to build and understand it.
+Публичная версия репозитория должна содержать только сам Android-проект и необходимые для сборки и понимания проекта файлы.
 
-Local development work folders and internal AI workflow artifacts are kept out of publication.
+Локальные AI/dev-артефакты и рабочие служебные папки в публичную версию не включаются.
