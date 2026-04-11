@@ -36,3 +36,7 @@ google-services.json
 # Local AI/dev workflow artifacts
 ai-playbook/
 evals/
+AGENTS.md
+PLANS.md
+handoff.md
+WhiteListChecker/app/src/main/assets/site_lists.json
