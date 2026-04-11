@@ -1,226 +1,82 @@
-# WhiteList_Checker
-Android mobile app to check white list and other sites availabily
-Приложение: WhiteList Checker
-Платформа: Android (Kotlin 100 %, Jetpack Compose, min SDK 26)
-Версия документа: 3.0 (объединённая)
-Дата: март 2026
-Цель: Полная спецификация для разработки приложения, которое проверяет статус «белого списка» мобильного интернета в РФ (Минцифры + операторы, актуально на 2026 год).
-1. Обзор продукта и проблема
-Приложение помогает пользователю быстро понять, активны ли сейчас ограничения мобильного интернета по принципу «белого списка» (всё, что не в списке — блокируется на DPI-уровне оператора).
-Ключевые вопросы, на которые отвечает приложение:
+# WhiteList Checker
 
-Работает ли белый список корректно?
-Действительно ли остальной интернет заблокирован?
-Есть ли сбои у конкретного оператора / в регионе?
+WhiteList Checker is an AI-based, AI-assisted Android project for checking whether mobile internet access behaves like a whitelist-only connection.
 
-Целевая аудитория: обычные пользователи (включая пожилых), разработчики, журналисты, активисты — все, кому важно быстро диагностировать доступность интернета на мобильных данных.
-2. Основные экраны и пользовательские сценарии
-Главный экран (Home)
+The app is aimed at quick field testing on Android devices: it checks a curated whitelist, a blacklist of expected blocked sites, and individual user-provided targets, then shows a simple verdict with details.
 
-Две крупные кнопки:
-Экспресс-проверка (самый быстрый и надёжный режим, 7–10 белых + 7–10 чёрных сайтов, ~7–10 сек)
-Проверка по настройкам (с живым прогресс-баром, категориями и деталями)
+Important note: the app itself does not require cloud AI to run. "AI-based" here refers to the project workflow and implementation process.
 
-Кнопка «Настройки» (в toolbar или BottomNavigation)
-Кнопка «Проверить любой сайт / IP»
-Блок последнего теста (дата + краткий вердикт)
+## Current Status
 
-Экран проверки в процессе (только для режима «по настройкам»)
+The repository is currently in `v0.9-beta` preparation.
 
-Общий прогресс-бар
-Прогресс и статусы по категориям (зелёный/красный/серый)
-Живые обновления результатов
+Implemented in the current local state:
 
-Экран результата
+- Express check for a small high-signal set of sites
+- Settings-based extended/full checks
+- Live progress and verdict disclaimer
+- Result grouping by site categories
+- Manual check for any site or IP
+- Local test history storage
+- Bundled site lists with cache and remote refresh support
+- Periodic list updates via WorkManager
+- Operator detection and Wi-Fi/VPN warning logic
 
-Большой вердикт одним из трёх цветов + текст:
-Зелёный — Ограничения активны и белый список работает нормально
-Жёлтый — Частичные / нестабильные ограничения
-Красный — Ограничения неактивны или есть серьёзная проблема
+Still in progress:
 
-Под вердиктом обязательный disclaimer:
-«Вердикт ориентировочный. Точная картина зависит от региона, оператора, времени суток и настроек DPI оператора.»
-Детализация по категориям (с галочками, процентами, списком упавших сайтов при необходимости)
-Кнопки: Сохранить отчёт (TXT/JSON) | Поделиться (Telegram/WhatsApp и т.д.) | Повторить тест
+- final polish for settings persistence and some UX details
+- backlog cleanup before public beta
 
-Настройки (отдельный экран)
+## What The App Does
 
-Белый список (радио-кнопки):
-Экспресс (7–10 самых надёжных)
-Основная проверка (~30 сайтов)
-Полная проверка (все сервисы из JSON, 100+)
+WhiteList Checker helps answer questions like:
 
-Чёрный список (радио-кнопки):
-Базовый (7–10)
-Расширенный (~30)
+- Is the whitelist currently active on this mobile connection?
+- Are expected non-whitelisted sites actually blocked?
+- Does behavior differ by operator or network conditions?
 
-Свой список: многострочное поле + кнопка «+ Добавить»
-Поддержка: домены, http://..., raw IP-адреса (8.8.8.8 и т.п.)
-Оператор:
-Автоопределение (по TelephonyManager MNC/MCC, если доступно)
-Ручной выбор: МТС / МегаФон / Билайн / Tele2 / Другой
+The app computes a simple green/yellow/red verdict based on whitelist availability and blacklist blocking ratios.
 
-Переключатели:
-Автообновление списков каждые 7–14 дней (WorkManager)
-Показывать предупреждение при Wi-Fi / VPN
+## Tech Stack
 
-Кнопки: Обновить списки сейчас | О приложении
+- Kotlin
+- Jetpack Compose
+- Material 3
+- Coroutines
+- OkHttp
+- WorkManager
+- Android min SDK 26
 
-Экран «Проверить любой сайт / IP»
+## Project Structure
 
-Поле ввода
-Кнопка «Проверить»
-Результат: Доступен / Заблокирован / Таймаут + время + код ответа (если был)
+- `WhiteListChecker/` - Android app and Gradle project
+- `lists/site_lists.json` - source lists used during build
+- `PLANS.md` / `handoff.md` - local project tracking docs
 
-3. Логика проверки сайта
-Kotlinsuspend fun checkSite(urlOrIp: String, timeoutSec: Int = 9..10): CheckResult
+During build, `lists/site_lists.json` is copied into app assets so the app can work with bundled lists even without a network refresh.
 
-Использовать OkHttpClient (connectTimeout + readTimeout)
-Успех = HTTP 200–299 ИЛИ соединение установлено (даже редирект)
-Неуспех = IOException / SocketTimeoutException / другие ошибки соединения → считается «заблокирован»
+## Local Development
 
-4. Критерий итогового вердикта (трёхцветный)
+Run commands from:
 
-Зелёный («Ограничения активны и белый список в норме»)
-Доступно ≥ 88 % белых сайтов
-Заблокировано ≥ 85 % чёрных сайтов
-100 % (или минимум 6/7) ключевых экспресс-white сайтов доступны
+```powershell
+cd WhiteListChecker
+```
 
-Жёлтый («Частичные / нестабильные ограничения»)
-Белый 65–87 % ИЛИ чёрный 60–84 % заблокирован
-Или упало 1–2 ключевых белых сайта из экспресса
+Recommended checks:
 
-Красный («Ограничения неактивны / проблема в другом»)
-Белый < 65 % ИЛИ чёрный < 60 % заблокирован
-Или ≥ 3 ключевых экспресс-white сайта недоступны
+```powershell
+./gradlew :app:compileDebugKotlin
+./gradlew test
+./gradlew lintDebug
+```
 
+## Privacy
 
-5. Тест-киты (assets/test_kits.json + категории)
-Экспресс-white (самые надёжные, 100 % должны быть в белом списке у всех операторов по состоянию на март 2026):
+The app is designed to work locally on-device. It does not depend on a cloud backend for its main functionality.
 
-https://www.gosuslugi.ru (gos)
-https://vk.com (social)
-https://ozon.ru (shopping)
-https://www.wildberries.ru (shopping)
-https://www.avito.ru (shopping)
-https://2gis.ru (maps)
-https://cbr.ru (finance)
-https://www.pochta.ru (gos)
-https://www.vtb.ru (finance)
-https://nspk.ru (finance, Мир)
+## Repository Notes
 
-Экспресс-black (точно не в белом):
+This public repository is intended to contain the Android project and only the files needed to build and understand it.
 
-https://www.google.com
-https://www.youtube.com
-https://www.facebook.com
-https://www.instagram.com
-https://x.com
-https://github.com
-https://www.wikipedia.org
-
-Категории (для группировки и UI-галочек):
-
-gos — Государственные сервисы
-social — Соцсети и мессенджеры
-shopping — Маркетплейсы и магазины
-finance — Банки и финансы
-transport — Транспорт и доставка
-media — СМИ и видео
-maps — Карты и навигация
-other — Прочее
-
-Основная / Полная white и Расширенный black — расширять из официальных источников (RIA, РБК, Известия, vbr.ru и т.д.):
-
-Добавить: rutube.ru, dzen.ru, rzd.ru, taximaxim.ru, sberbank.ru, alfabank.ru, megamarket.ru, magnit.ru, samokat.ru, rbc.ru, lenta.ru и т.д.
-Полный список → 100+ доменов (хранить в отдельном файле или подгружать по требованию)
-
-6. Техническая архитектура и требования
-
-UI: Jetpack Compose + Material 3 (тёмная тема обязательна, крупные шрифты)
-Сеть: OkHttp
-Асинхронность: Coroutines + Flow
-Хранение: DataStore (настройки) + Room (история тестов: дата, оператор, вердикт, JSON-результат)
-Обновление списков: WorkManager (каждые 7–14 дней) + кнопка «Обновить сейчас» → GitHub raw JSON
-Сеть: ConnectivityManager → обязательная проверка мобильных данных
-Если Wi-Fi / VPN → блокирующее предупреждение + таймер 5 сек («Отключите Wi-Fi/VPN для точной проверки»)
-Оператор: TelephonyManager (MNC/MCC) для автоопределения + ручной выбор
-Privacy: всё локально, ничего не отправляется наружу
-
-7. Edge cases и улучшения
-
-Нет интернета вообще
-VPN / Wi-Fi включены
-Таймауты у белых сайтов (редко)
-IP в кастомном списке
-Пустой кастомный список
-Разные операторы / регионы
-
-План разработки (для ИИ-кодера)
-
-Главный экран + навигация
-Настройки + парсинг JSON
-Функция checkSite + параллельные запросы
-Логика вердикта
-Экран проверки + категории
-Результат + история + экспорт
-WorkManager + автообновление
-## Дополнение по шаблону `ai-playbook/03-spec-template.md`
-
-### 3) Входы/выходы (контракты)
-- Входные данные пользователя:
-  - Режим проверки: `Экспресс` / `По настройкам` (внутри: выбранные пресеты white/black или `Свой список`)
-  - Оператор: `Автоопределение` (TelephonyManager MNC/MCC) или `Ручной выбор`
-  - Списки сайтов/IP:
-    - URL-домены (например `vk.com`)
-    - полные URL (например `https://example.com/...` или `http://...`)
-    - raw IP (например `8.8.8.8`)
-  - Настройки:
-    - автообновление списков (каждые 7–14 дней)
-    - предупреждение при Wi-Fi / VPN (и поведение таймера)
-- Выходные данные проверки:
-  - `CheckResult` (на каждую цель):
-    - `target` (urlOrIp)
-    - `status`: `AVAILABLE` / `BLOCKED` / `TIMEOUT`
-    - `httpCode` (если был)
-    - `latencyMs` (если была измерена)
-  - Итоговый `Verdict` (Green/Yellow/Red) с вычисленными показателями:
-    - % доступных white
-    - % заблокированных black
-    - флаг по ключевым экспресс-white
-  - Экспорт отчёта:
-    - `TXT` и `JSON` с историей теста (дата/оператор/вердикт/массив результатов по сайтам)
-- Контракты на уровне хранения (Room):
-  - история тестов: дата, оператор, итоговый вердикт, JSON-результат
-
-### 4) Ограничения и запреты (добавить проверяемость)
-- Сеть: все запросы идут через OkHttp с `connectTimeout` и `readTimeout`, после чего статус цели определяется по правилам из спецификации (таймауты считаются «не доступно»).
-- Производительность: общее число параллельных запросов должно быть ограничено (чтобы не перегружать сеть и батарею); результаты должны появляться пользователю по мере готовности.
-- Privacy: всё хранится локально; внешние сервисы используются только для выполнения проверок (и для получения GitHub raw JSON списков в случае обновления).
-
-### 7) План проверки (что запускать)
-- Автотесты:
-  - `./gradlew test` (unit-тесты: логика `checkSite`, подсчёт процентов и маппинг в Green/Yellow/Red на мок-ответах OkHttp)
-  - `./gradlew lint` или `./gradlew lintDebug` (на предмет проблем компоновки/потоков/обработки ошибок)
-  - `./gradlew connectedAndroidTest` (instrumentation: UI-проверки экрана результата, корректность отображения прогресса и disclaimer)
-- Manual smoke test (минимум):
-  - открыть `Home`, запустить `Экспресс-проверку`, убедиться что:
-    - показывается общий прогресс
-    - в финале отображается вердикт (цвет + текст disclaimer)
-  - открыть `Настройки`, переключить пресеты white/black и убедиться что список целей меняется
-  - открыть `Проверить любой сайт / IP` и проверить поведение на заведомо недоступной цели (должен быть `TIMEOUT`/`BLOCKED`, и приложение не должно падать)
-
-### 8) Rollback / деградация
-- Нет интернета вообще:
-  - проверка должна завершаться контролируемо (сообщение пользователю), список результатов пустым/частичным и без падения
-  - действия: показать кнопку `Повторить`/информирование и не пытаться выполнять массовые запросы
-- Wi-Fi / VPN включены:
-  - показать предупреждение + таймер 5 секунд; если пользователь не отключил (или не может), зафиксировать в отчёте, что результат ориентировочный
-  - деградация: помечать результаты соответствующим предупреждением, а не считать это «точной картиной»
-- Обновление списков не удалось (GitHub raw JSON / сеть):
-  - fallback: использовать последние закэшированные списки и не блокировать основную проверку
-  - сообщить пользователю, что обновление не применилось, с сохранением предыдущей версии
-- Автоопределение оператора не удалось:
-  - fallback: предложить ручной выбор оператора
-- Таймауты у белых сайтов:
-  - деградация: таймаут считается «недоступно» согласно правилам, итоговый вердикт пересчитывается, приложение продолжает работать
+Local development work folders and internal AI workflow artifacts are kept out of publication.
